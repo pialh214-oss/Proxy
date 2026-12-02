@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#020617" />
+<title>FMPL Proxy</title>
+<style>
+  :root {
+    --bg: #020617;
+    --glass: rgba(15, 23, 42, 0.62);
+    --glass-strong: rgba(15, 23, 42, 0.82);
+    --border: rgba(148, 163, 184, 0.16);
+    --border-glow: rgba(16, 185, 129, 0.4);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --emerald: #10b981;
+    --cyan: #22d3ee;
+    --red: #f87171;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    min-height: 100vh;
+    background: radial-gradient(1200px 600px at 20% -10%, rgba(16,185,129,.10), transparent 60%),
+                radial-gradient(900px 500px at 100% 0%, rgba(34,211,238,.08), transparent 55%),
+                var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.5;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #bg {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    z-index: 0; pointer-events: none; opacity: 0.12;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 16px 14px 48px; }
+
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--glass); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.35);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none;
+    background: linear-gradient(135deg, rgba(16,185,129,.25), rgba(34,211,238,.2));
+    border: 1px solid var(--border-glow); color: var(--emerald); font-weight: 700;
+    box-shadow: 0 0 18px rgba(16,185,129,.25);
+  }
+  h1 { font-size: 20px; letter-spacing: .5px; font-weight: 700; }
+  h1 span { color: var(--emerald); }
+  .sub { color: var(--muted); font-size: 12px; }
+  .head-right { display: flex; align-items: center; gap: 10px; }
+  .count {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: rgba(2,6,23,.5); color: var(--muted); font-size: 12px;
+  }
+  .count b { color: var(--cyan); font-size: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); animation: pulse 2s infinite; }
+  .dot.err { background: var(--red); box-shadow: 0 0 10px var(--red); animation: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  button {
+    font-family: inherit; font-size: 13px; color: var(--text); cursor: pointer;
+    background: rgba(30,41,59,.6); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 14px; transition: border-color .15s, background .15s, transform .05s, color .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:hover { border-color: var(--border-glow); background: rgba(16,185,129,.1); }
+  button:active { transform: scale(.97); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .btn-primary { border-color: var(--border-glow); color: var(--emerald); }
+  .spin { display: inline-block; }
+  .loading .spin { animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+  .search {
+    flex: 1 1 220px; display: flex; align-items: center; gap: 10px;
+    background: var(--glass); border: 1px solid var(--border); border-radius: 12px; padding: 0 12px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .search:focus-within { border-color: var(--border-glow); }
+  .search span { color: var(--emerald); }
+  .search input {
+    flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text);
+    font-family: inherit; font-size: 16px; padding: 11px 0;
+  }
+  .search input::placeholder { color: #64748b; }
+  .toolbar button { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--glass); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    transition: border-color .2s, transform .2s;
+  }
+  .card:hover { border-color: var(--border-glow); transform: translateY(-1px); }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .addr { font-size: 16px; font-weight: 700; color: var(--cyan); word-break: break-all; }
+  .addr small { color: var(--text); font-weight: 600; }
+  .badges { display: flex; gap: 6px; flex: none; }
+  .badge {
+    font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border);
+    color: var(--muted); letter-spacing: .5px;
+  }
+  .badge.cc { color: var(--cyan); border-color: rgba(34,211,238,.35); }
+  .badge.ok { color: var(--emerald); border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.08); }
+  .badge.off { color: var(--red); border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.08); }
+  .kv { display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; font-size: 13px; margin-bottom: 12px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { word-break: break-all; color: var(--text); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions button { padding: 9px 6px; font-size: 12px; }
+  button.copied { color: #022c22; background: var(--emerald); border-color: var(--emerald); }
+
+  .state {
+    text-align: center; padding: 40px 20px; border: 1px dashed var(--border); border-radius: 16px;
+    background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .state h2 { font-size: 16px; margin-bottom: 6px; }
+  .state p { color: var(--muted); margin-bottom: 14px; word-break: break-word; }
+  .state.error { border-color: rgba(248,113,113,.4); }
+  .state.error h2 { color: var(--red); }
+  .skeleton { height: 168px; border-radius: 14px; border: 1px solid var(--border); background:
+      linear-gradient(100deg, rgba(30,41,59,.35) 30%, rgba(51,65,85,.35) 50%, rgba(30,41,59,.35) 70%);
+      background-size: 200% 100%; animation: sh 1.4s infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+
+  footer { text-align: center; color: #64748b; font-size: 12px; margin-top: 26px; }
+  .hidden { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  @media (max-width: 520px) {
+    .grid { grid-template-columns: 1fr; }
+    .head-right { width: 100%; justify-content: space-between; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dot, .skeleton, .loading .spin { animation: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">&gt;_</div>
+      <div>
+        <h1>FMPL <span>Proxy</span></h1>
+        <div class="sub">secure proxy console</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="count" aria-live="polite"><span class="dot" id="dot"></span>Proxies <b id="count">0</b></div>
+      <button class="btn-primary" id="refresh" type="button"><span class="spin">&#8635;</span> Refresh</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <label class="search">
+      <span>&gt;</span>
+      <span class="sr">Filter proxies</span>
+      <input id="q" type="search" placeholder="Filter by IP, port or country code" autocomplete="off" autocapitalize="off" spellcheck="false" />
+    </label>
+    <button id="toggle" type="button" aria-pressed="false">Show credentials</button>
+  </div>
+
+  <main>
+    <div id="grid" class="grid" aria-live="polite"></div>
+    <div id="state" class="state hidden"></div>
+  </main>
+
+  <footer>FMPL Proxy &middot; credentials are fetched server-side &middot; keep them private</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Animated background ---------- */
+  var canvas = document.getElementById("bg");
+  var ctx = canvas.getContext("2d");
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var W = 0, H = 0, cols = [], fontSize = 14, last = 0, raf = null;
+  var colors = ["#10b981", "#22d3ee", "#64748b", "#34d399", "#0ea5e9"];
+  var hex = "0123456789ABCDEF";
+  var words = ["GET /proxy", "200 OK", "SYN", "ACK", "TLS1.3", "tcp://", "RX", "TX", "ping", "nat", "0x7f", "::1", "auth", "ttl=64", "port", "route", "dns", "hop"];
+
+  function rnd(n) { return Math.floor(Math.random() * n); }
+  function token() {
+    var r = Math.random();
+    if (r < 0.5) return hex[rnd(16)] + hex[rnd(16)];
+    if (r < 0.75) return String(rnd(256));
+    if (r < 0.9) return words[rnd(words.length)];
+    return rnd(256) + "." + rnd(256) + "." + rnd(256) + "." + rnd(256);
+  }
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fontSize = W < 600 ? 12 : 14;
+    var n = Math.ceil(W / (fontSize * 5.2));
+    cols = [];
+    for (var i = 0; i < n; i++) {
+      cols.push({
+        x: i * fontSize * 5.2 + 4,
+        y: -Math.random() * H,
+        speed: 14 + Math.random() * 38,
+        color: colors[rnd(colors.length)],
+        trail: [],
+        acc: 0
+      });
+    }
+    ctx.fillStyle = "#020617"; ctx.fillRect(0, 0, W, H);
+  }
+
+  function frame(t) {
+    var dt = Math.min((t - last) / 1000 || 0.016, 0.05);
+    last = t;
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = fontSize + "px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textBaseline = "top";
+    for (var i = 0; i < cols.length; i++) {
+      var c = cols[i];
+      c.y += c.speed * dt;
+      c.acc += c.speed * dt;
+      if (c.acc >= fontSize * 1.3) { c.acc = 0; c.trail.unshift(token()); if (c.trail.length > 22) c.trail.pop(); }
+      ctx.fillStyle = c.color;
+      for (var j = 0; j < c.trail.length; j++) {
+        var y = c.y - j * fontSize * 1.3;
+        if (y < -fontSize || y > H) continue;
+        ctx.globalAlpha = Math.max(0, 1 - j / c.trail.length) * (j === 0 ? 1 : 0.7);
+        ctx.fillText(c.trail[j], c.x, y);
+      }
+      if (c.y - c.trail.length * fontSize * 1.3 > H) {
+        c.y = -Math.random() * 200; c.trail = []; c.speed = 14 + Math.random() * 38; c.color = colors[rnd(colors.length)];
+      }
+    }
+    ctx.globalAlpha = 1;
+    raf = requestAnimationFrame(frame);
+  }
+
+  function startBg() {
+    resize();
+    if (reduce) {
+      // single static frame
+      for (var k = 0; k < 40; k++) { frame(k * 100); }
+      cancelAnimationFrame(raf);
+      return;
+    }
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+  var rt;
+  window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(resize, 150); });
+  document.addEventListener("visibilitychange", function () {
+    if (reduce) return;
+    if (document.hidden) cancelAnimationFrame(raf);
+    else { last = performance.now(); raf = requestAnimationFrame(frame); }
+  });
+  startBg();
+
+  /* ---------- App ---------- */
+  var grid = document.getElementById("grid");
+  var stateEl = document.getElementById("state");
+  var countEl = document.getElementById("count");
+  var dotEl = document.getElementById("dot");
+  var refreshBtn = document.getElementById("refresh");
+  var toggleBtn = document.getElementById("toggle");
+  var q = document.getElementById("q");
+
+  var proxies = [];
+  var showCreds = false;
+  var visible = [];
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function mask(s) { return s ? "•".repeat(Math.min(s.length, 12)) : "-"; }
+
+  function showState(kind, title, msg, withRetry) {
+    grid.innerHTML = "";
+    stateEl.className = "state" + (kind === "error" ? " error" : "");
+    stateEl.innerHTML = "";
+    stateEl.appendChild(el("h2", "", title));
+    stateEl.appendChild(el("p", "", msg));
+    if (withRetry) {
+      var b = el("button", "btn-primary", "Try again");
+      b.type = "button";
+      b.addEventListener("click", load);
+      stateEl.appendChild(b);
+    }
+  }
+  function hideState() { stateEl.className = "state hidden"; }
+
+  function showSkeleton() {
+    hideState();
+    grid.innerHTML = "";
+    for (var i = 0; i < 6; i++) grid.appendChild(el("div", "skeleton"));
+  }
+
+  function render() {
+    var term = q.value.trim().toLowerCase();
+    visible = proxies.filter(function (p) {
+      if (!term) return true;
+      return (p.ip + ":" + p.port).toLowerCase().indexOf(term) !== -1 ||
+             String(p.country).toLowerCase().indexOf(term) !== -1;
+    });
+    countEl.textContent = String(proxies.length);
+
+    if (!proxies.length) {
+      showState("empty", "No proxies found", "Your account returned an empty proxy list.", true);
+      return;
+    }
+    if (!visible.length) {
+      showState("empty", "No matches", "Nothing matches “" + q.value.trim() + "”. Try a different IP, port or country code.", false);
+      return;
+    }
+    hideState();
+    grid.innerHTML = "";
+    var frag = document.createDocumentFragment();
+    visible.forEach(function (p, i) {
+      var card = el("article", "card");
+
+      var head = el("div", "card-head");
+      var addr = el("div", "addr");
+      addr.appendChild(document.createTextNode(p.ip));
+      var port = el("small", "", ":" + p.port);
+      addr.appendChild(port);
+      var badges = el("div", "badges");
+      badges.appendChild(el("span", "badge cc", p.country || "??"));
+      badges.appendChild(el("span", "badge " + (p.status === "online" ? "ok" : "off"), p.status === "online" ? "ONLINE" : "OFFLINE"));
+      head.appendChild(addr); head.appendChild(badges);
+
+      var kv = el("dl", "kv");
+      kv.appendChild(el("dt", "", "Username"));
+      kv.appendChild(el("dd", "", showCreds ? (p.username || "-") : mask(p.username)));
+      kv.appendChild(el("dt", "", "Password"));
+      kv.appendChild(el("dd", "", showCreds ? (p.password || "-") : mask(p.password)));
+
+      var actions = el("div", "actions");
+      var b1 = el("button", "", "Copy ip:port:user:pass");
+      b1.type = "button"; b1.dataset.i = i; b1.dataset.fmt = "plain"; b1.dataset.label = b1.textContent;
+      var b2 = el("button", "", "Copy http://… URL");
+      b2.type = "button"; b2.dataset.i = i; b2.dataset.fmt = "url"; b2.dataset.label = b2.textContent;
+      actions.appendChild(b1); actions.appendChild(b2);
+
+      card.appendChild(head); card.appendChild(kv); card.appendChild(actions);
+      frag.appendChild(card);
+    });
+    grid.appendChild(frag);
+  }
+
+  function format(p, fmt) {
+    if (fmt === "url") {
+      return "http://" + encodeURIComponent(p.username) + ":" + encodeURIComponent(p.password) + "@" + p.ip + ":" + p.port;
+    }
+    return p.ip + ":" + p.port + ":" + p.username + ":" + p.password;
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.top = "0"; ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  grid.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-fmt]");
+    if (!btn) return;
+    var p = visible[Number(btn.dataset.i)];
+    if (!p) return;
+    copyText(format(p, btn.dataset.fmt)).then(function (ok) {
+      btn.textContent = ok ? "Copied ✓" : "Copy failed";
+      btn.classList.toggle("copied", ok);
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function () {
+        btn.textContent = btn.dataset.label;
+        btn.classList.remove("copied");
+      }, 1600);
+    });
+  });
+
+  toggleBtn.addEventListener("click", function () {
+    showCreds = !showCreds;
+    toggleBtn.textContent = showCreds ? "Hide credentials" : "Show credentials";
+    toggleBtn.setAttribute("aria-pressed", String(showCreds));
+    render();
+  });
+
+  q.addEventListener("input", render);
+
+  var loading = false;
+  function load() {
+    if (loading) return;
+    loading = true;
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add("loading");
+    showSkeleton();
+
+    fetch("/api/proxies", { headers: { Accept: "application/json" }, cache: "no-store" })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) throw new Error(body && body.error ? body.error : "Request failed (" + res.status + ").");
+          return body;
+        });
+      })
+      .then(function (data) {
+        proxies = Array.isArray(data.proxies) ? data.proxies : [];
+        dotEl.classList.remove("err");
+        render();
+      })
+      .catch(function (err) {
+        proxies = [];
+        countEl.textContent = "0";
+        dotEl.classList.add("err");
+        showState("error", "Unable to load proxies", err && err.message ? err.message : "Network error. Check your connection.", true);
+      })
+      .then(function () {
+        loading = false;
+        refreshBtn.disabled = false;
+        refreshBtn.classList.remove("loading");
+      });
+  }
+
+  refreshBtn.addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>
